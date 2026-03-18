@@ -103,6 +103,8 @@ grid = None
 solution = None
 val = 0
 difficulty = None
+notes = None  # Store notes for each cell (set of numbers 1-9)
+notes_mode = False  # Toggle between number entry and notes mode
 
 def get_cord(pos):
     global x, y
@@ -135,13 +137,30 @@ def draw_val(val):
     text_rect = text.get_rect(center=(x * dif + dif / 2, y * dif + dif / 2))
     screen.blit(text, text_rect)
 
+def draw_notes():
+    """Draw notes for all cells."""
+    font_notes = pygame.font.SysFont("comicsans", 12)
+    for i in range(9):
+        for j in range(9):
+            if grid[i][j] == 0 and (i, j) in notes:
+                cell_notes = sorted(notes[(i, j)])
+                # Draw notes in a 3x3 grid within the cell
+                for idx, note in enumerate(cell_notes):
+                    note_row = idx // 3
+                    note_col = idx % 3
+                    x_pos = j * dif + 5 + note_col * (dif / 3)
+                    y_pos = i * dif + 5 + note_row * (dif / 3)
+                    text = font_notes.render(str(note), 1, (173, 216, 230))
+                    screen.blit(text, (x_pos, y_pos))
+
 def raise_error():
     text = font2.render("Invalid Move", 1, (255, 0, 0))
     screen.blit(text, (20, 550))
 
 def instruction():
-    text1 = font2.render("Click on a cell and enter a number (1-9)", 1, (0, 0, 0))
-    text2 = font2.render("Press 'S' to solve | 'R' to restart", 1, (0, 0, 0))
+    mode_text = "NOTES MODE" if notes_mode else "NUMBER MODE"
+    text1 = font2.render(f"Click on a cell | {mode_text}", 1, (0, 0, 0))
+    text2 = font2.render("Press 'S' to solve | 'R' to restart | 'N' to toggle notes", 1, (0, 0, 0))
     screen.blit(text1, (20, 520))
     screen.blit(text2, (20, 550))
 
@@ -227,18 +246,20 @@ def difficulty_screen():
 
 def restart_game():
     """Restart the game with the same difficulty."""
-    global grid, solution, x, y
+    global grid, solution, x, y, notes, notes_mode
     
     puzzle, sol = create_sudoku_puzzle(difficulty)
     grid = puzzle
     solution = sol
     x = 0
     y = 0
+    notes = {}
+    notes_mode = False
 
 
 def run_game():
     """Main game loop."""
-    global grid, x, y, val
+    global grid, x, y, val, notes, notes_mode
     
     if not difficulty_screen():
         pygame.quit()
@@ -266,12 +287,32 @@ def run_game():
             if event.type == pygame.KEYDOWN:
                 if event.unicode.isdigit() and 1 <= int(event.unicode) <= 9:
                     val = int(event.unicode)
-                    if is_valid(grid, int(y), int(x), val):
-                        grid[int(y)][int(x)] = val
-                        error = False
+                    cell_pos = (int(y), int(x))
+                    
+                    if notes_mode:
+                        # Toggle note in notes mode
+                        if cell_pos not in notes:
+                            notes[cell_pos] = set()
+                        
+                        if val in notes[cell_pos]:
+                            notes[cell_pos].remove(val)
+                        else:
+                            notes[cell_pos].add(val)
+                        
+                        # Clear empty note sets
+                        if not notes[cell_pos]:
+                            del notes[cell_pos]
                     else:
-                        error = True
-                        error_timer = 60
+                        # Enter number in normal mode
+                        if is_valid(grid, int(y), int(x), val):
+                            grid[int(y)][int(x)] = val
+                            # Clear notes for this cell when a number is placed
+                            if cell_pos in notes:
+                                del notes[cell_pos]
+                            error = False
+                        else:
+                            error = True
+                            error_timer = 60
                 
                 if event.key == pygame.K_s:
                     # Solve the puzzle
@@ -284,8 +325,19 @@ def run_game():
                     restart_game()
                     error = False
                 
+                if event.key == pygame.K_n:
+                    # Toggle notes mode
+                    notes_mode = not notes_mode
+                    error = False
+                
                 if event.key == pygame.K_DELETE or event.key == pygame.K_BACKSPACE:
-                    grid[int(y)][int(x)] = 0
+                    if notes_mode:
+                        # Clear notes for the cell
+                        cell_pos = (int(y), int(x))
+                        if cell_pos in notes:
+                            del notes[cell_pos]
+                    else:
+                        grid[int(y)][int(x)] = 0
                     error = False
         
         # Update error timer
@@ -298,6 +350,7 @@ def run_game():
         screen.fill((255, 255, 255))
         
         draw()
+        draw_notes()
         draw_box()
         
         if error:
